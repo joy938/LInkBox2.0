@@ -42,30 +42,22 @@ class MainActivity : Activity() {
     private lateinit var tvCount: TextView
     private lateinit var btnLockStatus: Button
 
-
     private var isLightTheme = false
     private fun cPage() = if (isLightTheme) "#F8FAFC" else "#0B1320"
     private fun cCard() = if (isLightTheme) "#FFFFFF" else "#131E30"
-    private fun cSub() = if (isLightTheme) "#F1F5F9" else "#0F172A"
+    private fun cDeep() = if (isLightTheme) "#E2E8F0" else "#0F172A"
     private fun cStroke() = if (isLightTheme) "#CBD5E1" else "#24324A"
     private fun cText() = if (isLightTheme) "#0F172A" else "#F8FAFC"
     private fun cSubText() = if (isLightTheme) "#475569" else "#94A3B8"
-    private fun cBody() = if (isLightTheme) "#334155" else "#CBD5E1"
-    private fun cAccent() = if (isLightTheme) "#0284C7" else "#38BDF8"
-    private fun cUrl() = if (isLightTheme) "#2563EB" else "#60A5FA"
-    private fun cChipBg() = if (isLightTheme) "#E2E8F0" else "#1E293B"
-    private fun cChipTxt() = if (isLightTheme) "#1E293B" else "#E2E8F0"
-    private fun cPinTxt() = if (isLightTheme) "#B45309" else "#FBBF24"
-    private fun cGreenTxt() = if (isLightTheme) "#059669" else "#34D399"
-    private fun cRedSoft() = if (isLightTheme) "#FEE2E2" else "#450A0A"
-    private fun cRedTxt() = if (isLightTheme) "#DC2626" else "#FCA5A5"
+    private fun cBtnBg() = if (isLightTheme) "#E2E8F0" else "#1E293B"
+    private fun cBtnTxt() = if (isLightTheme) "#1E293B" else "#E2E8F0"
 
     private fun toggleTheme() {
         getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().putBoolean("is_light", !isLightTheme).apply()
         recreate()
     }
 
-    private var activeFilter = "সব"
+    private var activeFilter = "সব" 
     private var searchQuery = ""
     private var isUnlocked = false
 
@@ -146,13 +138,13 @@ class MainActivity : Activity() {
     private fun updateLockStatusButton() {
         val locked = LinkStore.isLockEnabled(this)
         btnLockStatus.text = if (locked) "🔒 লক চালু" else "🔓 সিকিউরিটি"
-        btnLockStatus.background = roundBg(if (locked) "#059669" else cChipBg(), 10, if (locked) "#34D399" else cStroke())
-        btnLockStatus.setTextColor(Color.parseColor(if (locked) "#FFFFFF" else cText()))
+        btnLockStatus.background = roundBg(if (locked) "#065F46" else "#1E293B", 10, if (locked) "#34D399" else "#334155")
     }
 
     private fun renderFilters() {
         filterRow.removeAllViews()
-        val filters = listOf("সব", "পিন করা") + LinkStore.DEFAULT_TAGS + listOf("আর্কাইভ")
+        val customSet = LinkStore.getCustomFolders(this).toHashSet()
+        val filters = listOf("সব", "পিন করা") + LinkStore.getFolders(this) + listOf("আর্কাইভ")
         for (f in filters) {
             val active = f == activeFilter
             val b = Button(this).apply {
@@ -168,9 +160,84 @@ class MainActivity : Activity() {
                     renderFilters()
                     renderList()
                 }
+                if (customSet.contains(f)) {
+                    setOnLongClickListener {
+                        showFolderManageDialog(f)
+                        true
+                    }
+                }
             }
             filterRow.addView(b, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
         }
+        val btnNewFolder = Button(this).apply {
+            text = "+ ফোল্ডার"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(Color.parseColor(cText()))
+            background = roundBg(cBtnBg(), 10, cStroke())
+            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+            setPadding(dp(11), dp(6), dp(11), dp(6))
+            setOnClickListener { showCreateFolderDialog() }
+        }
+        filterRow.addView(btnNewFolder)
+    }
+
+    private fun showCreateFolderDialog(onCreated: ((String) -> Unit)? = null) {
+        val et = EditText(this).apply { hint = "ফোল্ডারের নাম (যেমন: পড়াশোনা)" }
+        AlertDialog.Builder(this)
+            .setTitle("নতুন কাস্টম ফোল্ডার")
+            .setView(et)
+            .setPositiveButton("তৈরি করুন") { _, _ ->
+                val name = et.text.toString().trim()
+                if (LinkStore.addFolder(this, name)) {
+                    activeFilter = name
+                    renderFilters()
+                    renderList()
+                    onCreated?.invoke(name)
+                } else {
+                    Toast.makeText(this, "সঠিক বা নতুন নাম লিখুন", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("বাতিল", null)
+            .show()
+    }
+
+    private fun showFolderManageDialog(folderName: String) {
+        AlertDialog.Builder(this)
+            .setTitle("ফোল্ডার: $folderName")
+            .setItems(arrayOf("✏️ নাম পরিবর্তন করুন", "🗑 ফোল্ডার মুছুন")) { _, which ->
+                if (which == 0) {
+                    val et = EditText(this).apply { setText(folderName) }
+                    AlertDialog.Builder(this)
+                        .setTitle("ফোল্ডারের নতুন নাম")
+                        .setView(et)
+                        .setPositiveButton("সেভ") { _, _ ->
+                            val nn = et.text.toString().trim()
+                            if (LinkStore.renameFolder(this, folderName, nn)) {
+                                if (activeFilter == folderName) activeFilter = nn
+                                renderFilters()
+                                renderList()
+                            } else {
+                                Toast.makeText(this, "নাম পরিবর্তন করা যায়নি", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNegativeButton("বাতিল", null)
+                        .show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("ফোল্ডার মুছবেন?")
+                        .setMessage("'$folderName' মুছে যাবে; এর ভেতরের লিংকগুলো 'পড়ব' তালিকায় থাকবে।")
+                        .setPositiveButton("মুছুন") { _, _ ->
+                            LinkStore.deleteFolder(this, folderName)
+                            if (activeFilter == folderName) activeFilter = "সব"
+                            renderFilters()
+                            renderList()
+                        }
+                        .setNegativeButton("না", null)
+                        .show()
+                }
+            }
+            .show()
     }
 
     private fun renderList() {
@@ -202,7 +269,7 @@ class MainActivity : Activity() {
                 background = roundBg(cCard(), 16, cStroke())
                 setPadding(dp(20), dp(28), dp(20), dp(28))
             }
-            emptyBox.addView(makeText("এই তালিকায় কোনো লিংক নেই", 14.5f, cSubText(), bold = true))
+            emptyBox.addView(makeText("এই তালিকায় কোনো লিংক নেই", 14.5f, "#94A3B8", bold = true))
             emptyBox.addView(makeText("'+ নতুন লিংক' চাপুন অথবা যেকোনো ব্রাউজার/ইউটিউব থেকে Share ➔ LinkBox দিয়ে সেভ করুন।", 12f, "#64748B").apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(6), 0, 0)
@@ -219,7 +286,7 @@ class MainActivity : Activity() {
     private fun buildLinkCard(item: LinkItem): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundBg(cCard(), 16, if (item.pinned) cAccent() else cStroke())
+            background = roundBg(cCard(), 16, if (item.pinned) "#38BDF8" else cStroke())
             setPadding(dp(14), dp(14), dp(14), dp(12))
         }
 
@@ -231,10 +298,10 @@ class MainActivity : Activity() {
         val tagBadge = makeText(
             (if (item.pinned) "📌 " else "") + item.tag,
             11f,
-            cAccent(),
+            "#38BDF8",
             bold = true
         ).apply {
-            background = roundBg(cSub(), 8, cStroke())
+            background = roundBg("#0F172A", 8, "#1E3A8A")
             setPadding(dp(8), dp(3), dp(8), dp(3))
         }
         topRow.addView(tagBadge)
@@ -244,11 +311,11 @@ class MainActivity : Activity() {
         card.addView(makeText(item.title, 15.5f, cText(), bold = true).apply {
             setPadding(0, dp(8), 0, dp(2))
         })
-        card.addView(makeText(item.url, 11.5f, cUrl()).apply {
+        card.addView(makeText(item.url, 11.5f, "#60A5FA").apply {
             maxLines = 2
         })
         if (item.note.isNotEmpty()) {
-            card.addView(makeText("📝 ${item.note}", 12f, cBody()).apply {
+            card.addView(makeText("📝 ${item.note}", 12f, cSubText()).apply {
                 setPadding(0, dp(6), 0, 0)
             })
         }
@@ -267,23 +334,23 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "লিংক খোলা যায়নি", Toast.LENGTH_SHORT).show()
             }
         })
-        actRow.addView(cardBtn("কপি", cChipBg(), cChipTxt()) {
+        actRow.addView(cardBtn("কপি", cBtnBg(), cBtnTxt()) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("LinkBox URL", item.url))
             Toast.makeText(this, "লিংক কপি হয়েছে", Toast.LENGTH_SHORT).show()
         })
-        actRow.addView(cardBtn(if (item.pinned) "আনপিন" else "পিন", cChipBg(), cPinTxt()) {
+        actRow.addView(cardBtn(if (item.pinned) "আনপিন" else "পিন", "#1E293B", "#FBBF24") {
             LinkStore.updateLink(this, item.copy(pinned = !item.pinned))
             renderList()
         })
-        actRow.addView(cardBtn(if (item.archived) "ফিরিয়ে আনুন" else "পড়া শেষ", cChipBg(), cGreenTxt()) {
+        actRow.addView(cardBtn(if (item.archived) "ফিরিয়ে আনুন" else "পড়া শেষ", "#1E293B", "#34D399") {
             LinkStore.updateLink(this, item.copy(archived = !item.archived))
             renderList()
         })
-        actRow.addView(cardBtn("এডিট", cChipBg(), cSubText()) {
+        actRow.addView(cardBtn("এডিট", cBtnBg(), cSubText()) {
             showAddOrEditDialog(item)
         })
-        actRow.addView(cardBtn("মুছুন", cRedSoft(), cRedTxt()) {
+        actRow.addView(cardBtn("মুছুন", "#450A0A", "#FCA5A5") {
             AlertDialog.Builder(this)
                 .setTitle("লিংক মুছবেন?")
                 .setMessage("\"${item.title}\" তালিকা থেকে স্থায়ীভাবে মুছে যাবে।")
@@ -328,7 +395,7 @@ class MainActivity : Activity() {
                 b.setBackgroundColor(Color.parseColor(if (act) "#0284C7" else "#1E293B"))
             }
         }
-        for (t in LinkStore.DEFAULT_TAGS) {
+        for (t in LinkStore.getFolders(this)) {
             val b = Button(this).apply {
                 text = t
                 textSize = 11f
@@ -494,17 +561,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(makeText("🔗 LinkBox", 22f, cText(), bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        val btnTheme = Button(this).apply {
-            text = if (isLightTheme) "🌙" else "☀️"
-            textSize = 13f
-            isAllCaps = false
-            setTextColor(Color.parseColor(cText()))
-            background = roundBg(cCard(), 10, cStroke())
-            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
-            setPadding(dp(9), dp(7), dp(9), dp(7))
-            setOnClickListener { toggleTheme() }
-        }
-        header.addView(btnTheme, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
         btnLockStatus = Button(this).apply {
             textSize = 11.5f
             isAllCaps = false
@@ -523,7 +579,18 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(7), dp(12), dp(7))
             setOnClickListener { showAddOrEditDialog(null) }
         }
-        header.addView(btnLockStatus, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+        val btnTheme = Button(this).apply {
+            text = if (isLightTheme) "🌙" else "☀️"
+            textSize = 13f
+            isAllCaps = false
+            setTextColor(Color.parseColor(cText()))
+            background = roundBg(cCard(), 10, cStroke())
+            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            setOnClickListener { toggleTheme() }
+        }
+        header.addView(btnTheme, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+        header.addView(btnLockStatus, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
         header.addView(btnAdd)
         mainContainer.addView(header)
         updateLockStatusButton()
@@ -554,7 +621,7 @@ class MainActivity : Activity() {
         mainContainer.addView(filterScroll, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         renderFilters()
 
-        tvCount = makeText("মোট ০টি লিংক", 12f, cSubText()).apply {
+        tvCount = makeText("মোট ০টি লিংক", 12f, "#94A3B8").apply {
             setPadding(0, 0, 0, dp(8))
         }
         mainContainer.addView(tvCount)
@@ -572,8 +639,8 @@ class MainActivity : Activity() {
             setPadding(dp(28), dp(28), dp(28), dp(28))
             visibility = View.GONE
         }
-        lockOverlay.addView(makeText("🔒 LinkBox লক করা আছে", 20f, cText(), bold = true))
-        lockOverlay.addView(makeText("প্রবেশ করতে পিন দিন অথবা ফিঙ্গারপ্রিন্ট ব্যবহার করুন", 12.5f, cSubText()).apply {
+        lockOverlay.addView(makeText("🔒 LinkBox লক করা আছে", 20f, "#F8FAFC", bold = true))
+        lockOverlay.addView(makeText("প্রবেশ করতে পিন দিন অথবা ফিঙ্গারপ্রিন্ট ব্যবহার করুন", 12.5f, "#94A3B8").apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(18))
         })
@@ -583,9 +650,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             textSize = 18f
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            setTextColor(Color.parseColor(cText()))
+            setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#64748B"))
-            background = roundBg(cCard(), 14, cStroke())
+            background = roundBg("#131E30", 14, "#334155")
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         lockOverlay.addView(etPinInput, LinearLayout.LayoutParams(dp(220), -2).apply { bottomMargin = dp(12) })
@@ -610,8 +677,8 @@ class MainActivity : Activity() {
         btnUseFingerprint = Button(this).apply {
             text = "👆 ফিঙ্গারপ্রিন্ট দিয়ে খুলুন"
             isAllCaps = false
-            setTextColor(Color.parseColor(cAccent()))
-            background = roundBg(cCard(), 12, cAccent())
+            setTextColor(Color.parseColor("#38BDF8"))
+            background = roundBg("#131E30", 12, "#1E3A8A")
             setOnClickListener { promptFingerprint() }
         }
         lockOverlay.addView(btnUseFingerprint, LinearLayout.LayoutParams(dp(220), -2))

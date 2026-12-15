@@ -27,6 +27,7 @@ object LinkStore {
     private const val KEY_LOCK_ON = "lock_on"
     private const val KEY_BIO_ON = "bio_on"
     private const val KEY_PIN_HASH = "pin_hash"
+    private const val KEY_FOLDERS = "custom_folders_json"
 
     val DEFAULT_TAGS = listOf("পড়ব", "টিউটোরিয়াল", "জরুরি", "টুলস", "শপিং")
 
@@ -203,6 +204,61 @@ object LinkStore {
         }
         saveAll(ctx, existing)
         return added
+    }
+
+
+    fun getCustomFolders(ctx: Context): MutableList<String> {
+        val raw = prefs(ctx).getString(KEY_FOLDERS, "[]") ?: "[]"
+        val out = ArrayList<String>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val s = arr.optString(i, "").trim()
+                if (s.isNotEmpty() && !out.contains(s)) out.add(s)
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun getFolders(ctx: Context): List<String> {
+        val out = ArrayList<String>(DEFAULT_TAGS)
+        for (f in getCustomFolders(ctx)) {
+            if (!out.contains(f)) out.add(f)
+        }
+        return out
+    }
+
+    fun addFolder(ctx: Context, name: String): Boolean {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean in listOf("সব", "পিন করা", "আর্কাইভ")) return false
+        if (getFolders(ctx).any { it.equals(clean, ignoreCase = true) }) return false
+        val custom = getCustomFolders(ctx)
+        custom.add(clean)
+        prefs(ctx).edit().putString(KEY_FOLDERS, JSONArray(custom).toString()).apply()
+        return true
+    }
+
+    fun renameFolder(ctx: Context, oldName: String, newName: String): Boolean {
+        val clean = newName.trim()
+        if (clean.isEmpty() || clean in listOf("সব", "পিন করা", "আর্কাইভ")) return false
+        if (getFolders(ctx).any { it.equals(clean, ignoreCase = true) }) return false
+        val custom = getCustomFolders(ctx)
+        val idx = custom.indexOf(oldName)
+        if (idx < 0) return false
+        custom[idx] = clean
+        prefs(ctx).edit().putString(KEY_FOLDERS, JSONArray(custom).toString()).apply()
+        val all = getAll(ctx).map { if (it.tag == oldName) it.copy(tag = clean) else it }
+        saveAll(ctx, all)
+        return true
+    }
+
+    fun deleteFolder(ctx: Context, name: String) {
+        val custom = getCustomFolders(ctx)
+        if (custom.remove(name)) {
+            prefs(ctx).edit().putString(KEY_FOLDERS, JSONArray(custom).toString()).apply()
+            val all = getAll(ctx).map { if (it.tag == name) it.copy(tag = DEFAULT_TAGS[0]) else it }
+            saveAll(ctx, all)
+        }
     }
 
     // Security / PIN / Biometric prefs

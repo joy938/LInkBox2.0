@@ -55,7 +55,7 @@ class QuickSaveActivity : Activity() {
         root.addView(makeText("ট্যাগ বেছে নিন:", 12f, "#94A3B8"))
         val tagScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val tagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (tag in LinkStore.DEFAULT_TAGS) {
+        for (tag in LinkStore.getFolders(this)) {
             val btn = Button(this).apply {
                 text = tag
                 textSize = 12f
